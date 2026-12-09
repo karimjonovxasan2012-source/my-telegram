@@ -61,14 +61,16 @@ jobs:
           key: native-${{ steps.up.outputs.sha }}
           max-size: 6G
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ steps.up.outputs.sha }}-${{ hashFiles('hfx/patches/**') }}
-          restore-keys: gradle-
+          key: gradle-${{ steps.up.outputs.sha }}-${{ github.run_id }}
+          restore-keys: |
+            gradle-${{ steps.up.outputs.sha }}-
+            gradle-
 
       - name: Prepare source
         env:
@@ -82,7 +84,33 @@ jobs:
         working-directory: src
         run: |
           chmod +x gradlew
-          ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --stacktrace --continue
+          for attempt in 1 2 3 4; do
+            echo "::group::Gradle attempt $attempt"
+            set +e
+            ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --stacktrace --continue 2>&1 | tee ../gradle.log
+            code=${PIPESTATUS[0]}
+            set -e
+            echo "::endgroup::"
+            if [ "$code" -eq 0 ]; then exit 0; fi
+            if grep -qE "status code (429|5[0-9][0-9])|Connection reset|Read timed out|Could not GET" ../gradle.log; then
+              echo "Network problem while downloading dependencies, retrying in $((attempt*60))s"
+              sleep $((attempt*60))
+              continue
+            fi
+            echo "::error::Build failed (not a network problem)"
+            grep -nE "error:|e: |What went wrong" ../gradle.log | head -60 || true
+            exit "$code"
+          done
+          exit 1
+
+      - name: Save Gradle cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ steps.up.outputs.sha }}-${{ github.run_id }}
 
       - name: Collect APK
         run: |
