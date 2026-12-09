@@ -16,6 +16,7 @@ public class HfxSettingsActivity extends UniversalFragment {
     private static final int ID_GHOST = 1;
     private static final int ID_HD = 2;
     private static final int ID_GUARD = 3;
+    private static final int ID_SKIP_SILENCE = 4;
     private static final int ID_GUARD_STEP = 100; // + index
 
     @Override
@@ -47,6 +48,11 @@ public class HfxSettingsActivity extends UniversalFragment {
                 .setChecked(HfxSettings.hdMedia()));
         items.add(UItem.asShadow("Yuborish oynasida sifatni har doim qo'lda o'zgartirish mumkin."));
 
+        items.add(UItem.asHeader("Ovozli xabarlar"));
+        items.add(UItem.asButtonCheck(ID_SKIP_SILENCE, "Jimlikni kesish", "Pauza va \"eee...\"lar o'tkazib yuboriladi")
+                .setChecked(HfxSettings.skipSilence()));
+        items.add(UItem.asShadow("Ovozli xabarni tinglaganda jim qismlar avtomatik o'tkazib yuboriladi, xabar tezroq eshitiladi."));
+
         items.add(UItem.asHeader("Xavfsiz yuborish"));
         final boolean guard = HfxSettings.sendGuard();
         items.add(UItem.asButtonCheck(ID_GUARD, "Katta guruhga yuborishdan oldin so'rash", "Noto'g'ri chatga yozib yuborishdan saqlaydi")
@@ -68,6 +74,8 @@ public class HfxSettingsActivity extends UniversalFragment {
             return;
         } else if (item.id == ID_HD) {
             HfxSettings.setHdMedia(!HfxSettings.hdMedia());
+        } else if (item.id == ID_SKIP_SILENCE) {
+            HfxSettings.setSkipSilence(!HfxSettings.skipSilence());
         } else if (item.id == ID_GUARD) {
             HfxSettings.setSendGuard(!HfxSettings.sendGuard());
         } else if (item.id >= ID_GUARD_STEP && item.id < ID_GUARD_STEP + HfxSettings.SEND_GUARD_STEPS.length) {

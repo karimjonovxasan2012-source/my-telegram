@@ -11,6 +11,7 @@ public final class HfxSettings {
     private static final String KEY_HD_MEDIA = "hd_media";
     private static final String KEY_SEND_GUARD = "send_guard";
     private static final String KEY_SEND_GUARD_MIN = "send_guard_min";
+    private static final String KEY_SKIP_SILENCE = "skip_silence";
 
     public static final int[] SEND_GUARD_STEPS = {50, 100, 500, 1000};
 
@@ -37,6 +38,15 @@ public final class HfxSettings {
 
     public static void setSendGuard(boolean value) {
         prefs().edit().putBoolean(KEY_SEND_GUARD, value).apply();
+    }
+
+    /** Voice messages: pauses and silence are skipped while playing. */
+    public static boolean skipSilence() {
+        return prefs().getBoolean(KEY_SKIP_SILENCE, true);
+    }
+
+    public static void setSkipSilence(boolean value) {
+        prefs().edit().putBoolean(KEY_SKIP_SILENCE, value).apply();
     }
 
     public static int sendGuardMinMembers() {

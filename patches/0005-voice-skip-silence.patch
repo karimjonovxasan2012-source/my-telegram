@@ -1,0 +1,18 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+index 7802075..b38ab91 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+@@ -3996,6 +3996,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+                     if (Math.abs(currentPlaybackSpeed - 1.0f) > 0.001f) {
+                         audioPlayer.setPlaybackSpeed(Math.round(currentPlaybackSpeed * 10f) / 10f);
+                     }
++                    if (org.telegram.messenger.hfx.HfxSettings.skipSilence() && audioPlayer.player != null) {
++                        try {
++                            audioPlayer.player.setSkipSilenceEnabled(true);
++                        } catch (Throwable e) {
++                            FileLog.e(e);
++                        }
++                    }
+                     audioInfo = null;
+                     if (!saved) {
+                         clearPlaylist();
