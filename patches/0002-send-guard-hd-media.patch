@@ -1,0 +1,80 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+index e7805d3..7802075 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MediaController.java
+@@ -521,7 +521,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
+         public Boolean highQuality;
+         public boolean isHighQuality() {
+             if (highQuality == null)
+-                return SharedConfig.photoHighQualityDefault;
++                return SharedConfig.photoHighQualityDefault || org.telegram.messenger.hfx.HfxSettings.hdMedia();
+             return highQuality;
+         }
+ 
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+index b0057d6..c665e13 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+@@ -11766,6 +11766,8 @@ public class ChatActivityEnterView extends FrameLayout implements
+         }
+     }
+ 
++    private boolean hfxSendGuardPassed;
++
+     protected boolean sendMessageInternal(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars, boolean allowConfirm) {
+         final boolean allowConfirmFinal = allowConfirm && !animatorEphemeralMessageVisibility.getValue();
+ 
+@@ -11790,6 +11792,17 @@ public class ChatActivityEnterView extends FrameLayout implements
+                     emojiView.hideSearchKeyboard();
+                 }
+             }
++            if (allowConfirmFinal && !hfxSendGuardPassed && scheduleDate == 0 && org.telegram.ui.hfx.SendGuard.needsConfirm(parentFragment)) {
++                org.telegram.ui.hfx.SendGuard.confirm(parentFragment, () -> {
++                    hfxSendGuardPassed = true;
++                    try {
++                        sendMessageInternal(notify, scheduleDate, scheduleRepeatPeriod, payStars, true);
++                    } finally {
++                        hfxSendGuardPassed = false;
++                    }
++                });
++                return;
++            }
+             if (allowConfirmFinal && showConfirmAlert(() -> {
+                 sendMessageInternal(notify, scheduleDate, scheduleRepeatPeriod, payStars, false);
+             })) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+index cf5884d..55fdcc7 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+@@ -21870,6 +21870,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+         if (originalSize > 1024L * 1024L * 1000L) {
+             return compressionsCount - 1;
+         }
++        if (org.telegram.messenger.hfx.HfxSettings.hdMedia()) {
++            return compressionsCount - 1;
++        }
+         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+         int compressionsCount = this.compressionsCount;
+         int maxCompression = 2;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+index dfde601..2e80e5b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -796,6 +796,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+ 
+         items.add(UItem.asHeader("HasFattohX"));
+         items.add(SettingCell.Factory.of(9001, 0xFF7A8699, 0xFF4E5868, R.drawable.msg_stories_stealth, "Sharpa rejimi", org.telegram.messenger.hfx.GhostMode.isEnabled(currentAccount) ? "Yoqilgan 👻" : "O'chirilgan"));
++        items.add(SettingCell.Factory.of(9002, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_features, "HasFattohX sozlamalari", "HD media, xavfsiz yuborish"));
+         items.add(UItem.asShadow(null));
+         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
+         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
+@@ -913,6 +914,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+             case 9001:
+                 presentSettingFragment(new org.telegram.ui.hfx.GhostModeActivity());
+                 break;
++            case 9002:
++                presentSettingFragment(new org.telegram.ui.hfx.HfxSettingsActivity());
++                break;
+             case 1:
+                 presentSettingFragment(new UserInfoActivity());
+                 break;
