@@ -1,0 +1,39 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index 84abc75..71413ae 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -35003,6 +35003,10 @@ public class ChatActivity extends BaseFragment implements
+         }
+         boolean preserveDim = false;
+         switch (option) {
++            case 9201: {
++                org.telegram.ui.hfx.MessageReminder.pick(this, selectedObject, selectedObjectGroup);
++                break;
++            }
+             case OPTION_RETRY: {
+                 final MessageObject object = selectedObject;
+                 final MessageObject.GroupedMessages group = selectedObjectGroup;
+@@ -47375,6 +47379,11 @@ public class ChatActivity extends BaseFragment implements
+                     options.add(OPTION_TRANSLATE);
+                     icons.add(R.drawable.msg_translate);
+                 }
++                if (chatMode == 0 && !isInScheduleMode() && org.telegram.ui.hfx.MessageReminder.canRemind(selectedObject)) {
++                    items.add("Eslatma qo'yish");
++                    options.add(9201);
++                    icons.add(R.drawable.msg_calendar2);
++                }
+                 if (message.canEditMessage(currentChat) && message.type != MessageObject.TYPE_POLL || chatMode == MODE_WELCOME_MESSAGES) {
+                     items.add(LocaleController.getString(R.string.Edit));
+                     options.add(OPTION_EDIT);
+@@ -47740,6 +47749,11 @@ public class ChatActivity extends BaseFragment implements
+                     options.add(OPTION_TRANSLATE);
+                     icons.add(R.drawable.msg_translate);
+                 }
++                if (chatMode == 0 && !isInScheduleMode() && org.telegram.ui.hfx.MessageReminder.canRemind(selectedObject)) {
++                    items.add("Eslatma qo'yish");
++                    options.add(9201);
++                    icons.add(R.drawable.msg_calendar2);
++                }
+                 if (allowEdit || chatMode == MODE_WELCOME_MESSAGES) {
+                     items.add(LocaleController.getString(R.string.Edit));
+                     options.add(OPTION_EDIT);
