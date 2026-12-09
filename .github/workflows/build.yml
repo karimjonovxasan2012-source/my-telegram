@@ -82,7 +82,7 @@ jobs:
         working-directory: src
         run: |
           chmod +x gradlew
-          ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --stacktrace
+          ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --stacktrace --continue
 
       - name: Collect APK
         run: |

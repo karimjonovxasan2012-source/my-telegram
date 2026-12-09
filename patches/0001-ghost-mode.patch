@@ -1,0 +1,261 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+index 5e8a3a7..19f1f94 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
+@@ -1090,6 +1090,7 @@ public class MessagesController extends BaseController implements NotificationCe
+         public int maxId;
+         public int maxDate;
+         public long sendRequestTime;
++        public boolean hfxForce;
+     }
+ 
+     public static class PrintingUser {
+@@ -8658,7 +8659,7 @@ public class MessagesController extends BaseController implements NotificationCe
+                         }
+ 
+                         TL_account.updateStatus req = new TL_account.updateStatus();
+-                        req.offline = false;
++                        req.offline = org.telegram.messenger.hfx.GhostMode.hideOnline(currentAccount);
+                         statusRequest = getConnectionsManager().sendRequest(req, (response, error) -> {
+                             if (error == null) {
+                                 lastStatusUpdateTime = System.currentTimeMillis();
+@@ -8723,7 +8724,7 @@ public class MessagesController extends BaseController implements NotificationCe
+                     TLRPC.TL_messages_getMessagesViews req = new TLRPC.TL_messages_getMessagesViews();
+                     req.peer = getInputPeer(key);
+                     req.id = channelViewsToSend.valueAt(a);
+-                    req.increment = a == 0;
++                    req.increment = a == 0 && !org.telegram.messenger.hfx.GhostMode.blockChannelViews(currentAccount);
+                     getConnectionsManager().sendRequest(req, (response, error) -> {
+                         if (response != null) {
+                             TLRPC.TL_messages_messageViews res = (TLRPC.TL_messages_messageViews) response;
+@@ -9522,6 +9523,9 @@ public class MessagesController extends BaseController implements NotificationCe
+         if (action < 0 || action >= sendingTypings.length || dialogId == 0) {
+             return false;
+         }
++        if (org.telegram.messenger.hfx.GhostMode.blockTyping(currentAccount, dialogId)) {
++            return false;
++        }
+         final long selfId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+         if (dialogId == selfId) {
+             return false;
+@@ -12561,6 +12565,27 @@ public class MessagesController extends BaseController implements NotificationCe
+         }
+     }
+ 
++    /** HasFattohX: sends a read receipt that ghost mode held back. */
++    public void hfxSendRead(long dialogId, long replyId, long monoForumPeerId, int maxId, int maxDate) {
++        ReadTask task = new ReadTask();
++        task.dialogId = dialogId;
++        task.replyId = replyId;
++        task.monoForumPeerId = monoForumPeerId;
++        task.maxId = maxId;
++        task.maxDate = maxDate;
++        task.hfxForce = true;
++        completeReadTask(task);
++    }
++
++    /** HasFattohX: makes the next timer tick re-send the online/offline status. */
++    public void hfxResetStatus() {
++        Utilities.stageQueue.postRunnable(() -> {
++            lastStatusUpdateTime = 0;
++            statusSettingState = 0;
++            offlineSent = false;
++        });
++    }
++
+     public void markMessageContentAsRead(MessageObject messageObject) {
+         if (messageObject.scheduled) {
+             return;
+@@ -12573,6 +12598,11 @@ public class MessagesController extends BaseController implements NotificationCe
+         long dialogId = messageObject.getDialogId();
+         getMessagesStorage().markMessagesContentAsRead(dialogId, arrayList, 0, 0);
+         getNotificationCenter().postNotificationName(NotificationCenter.messagesReadContent, dialogId, arrayList);
++        if (org.telegram.messenger.hfx.GhostMode.blockContentRead(currentAccount, dialogId)
++                && messageObject.messageOwner.ttl <= 0
++                && (messageObject.messageOwner.media == null || messageObject.messageOwner.media.ttl_seconds == 0)) {
++            return;
++        }
+         if (messageObject.getId() < 0) {
+             markMessageAsRead(messageObject.getDialogId(), messageObject.messageOwner.random_id, Integer.MIN_VALUE);
+         } else {
+@@ -12725,6 +12755,9 @@ public class MessagesController extends BaseController implements NotificationCe
+     }
+ 
+     private void completeReadTask(ReadTask task) {
++        if (!task.hfxForce && org.telegram.messenger.hfx.GhostMode.interceptRead(currentAccount, task.dialogId, task.replyId, task.monoForumPeerId, task.maxId, task.maxDate)) {
++            return;
++        }
+         if (task.replyId != 0 && task.monoForumPeerId == 0) {
+             TLRPC.TL_messages_readDiscussion req = new TLRPC.TL_messages_readDiscussion();
+             req.msg_id = (int) task.replyId;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index 64cc01d..84abc75 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -4011,6 +4011,13 @@ public class ChatActivity extends BaseFragment implements
+                     }
+                 } else if (id == mute) {
+                     toggleMute(false);
++                } else if (id == 9101) {
++                    final long hfxDid = getDialogId();
++                    final boolean hfxEx = !org.telegram.messenger.hfx.GhostMode.isException(currentAccount, hfxDid);
++                    org.telegram.messenger.hfx.GhostMode.setException(currentAccount, hfxDid, hfxEx);
++                    BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.info, hfxEx
++                            ? "Bu chat sharpa istisnosiga qo'shildi: bu yerda sharpa rejimi ishlamaydi"
++                            : "Bu chat sharpa istisnosidan olib tashlandi").show();
+                 } else if (id == add_shortcut) {
+                     try {
+                         getMediaDataController().installShortcut(currentUser.id, MediaDataController.SHORTCUT_TYPE_USER_OR_CHAT);
+@@ -4516,6 +4523,9 @@ public class ChatActivity extends BaseFragment implements
+             if (currentUser != null && currentUser.self && getDialogId() != UserObject.VERIFY) {
+                 headerItem.lazilyAddSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
+             }
++            if (currentUser == null || !currentUser.self) {
++                headerItem.lazilyAddSubItem(9101, R.drawable.msg_stories_stealth, "Sharpa istisnosi");
++            }
+             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
+                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
+                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+index c986ae7..f68640f 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+@@ -299,6 +299,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+     public static final int SEARCH_FIELD_HEIGHT = 48;
+ 
+     private static final int ANIMATOR_ID_SEARCH_VISIBLE = 1;
++
++    private ActionBarMenuItem hfxGhostItem;
++    private final Runnable hfxGhostListener = this::hfxUpdateGhostItem;
++
++    private void hfxUpdateGhostItem() {
++        if (hfxGhostItem == null) {
++            return;
++        }
++        boolean on = org.telegram.messenger.hfx.GhostMode.isEnabled(currentAccount);
++        hfxGhostItem.setAlpha(on ? 1.0f : 0.45f);
++        hfxGhostItem.setContentDescription(on ? "Sharpa rejimi: yoqilgan" : "Sharpa rejimi: o'chirilgan");
++    }
+     private static final int ANIMATOR_ID_DONE_BUTTON_VISIBLE = 2;
+     private static final int ANIMATOR_ID_SPEED_BUTTON_VISIBLE = 3;
+     private static final int ANIMATOR_ID_SHADOW_VISIBLE = 4;
+@@ -2977,6 +2989,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+ 
+     @Override
+     public void onFragmentDestroy() {
++        org.telegram.messenger.hfx.GhostMode.removeListener(hfxGhostListener);
+         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
+         endListViews();
+         super.onFragmentDestroy();
+@@ -3195,6 +3208,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+             passcodeItem = menu.addItem(1, R.drawable.outline_header_lock_24);
+             passcodeItem.setContentDescription(getString(R.string.AccDescrPasscodeLock));
+ 
++            hfxGhostItem = menu.addItem(9001, R.drawable.msg_stories_stealth);
++            hfxGhostItem.setContentDescription("Sharpa rejimi");
++            hfxGhostItem.setOnLongClickListener(v -> {
++                presentFragment(new org.telegram.ui.hfx.GhostModeActivity());
++                return true;
++            });
++            hfxUpdateGhostItem();
++
+             downloadsItem = menu.addItem(3, new ColorDrawable(Color.TRANSPARENT));
+             downloadsItem.addView(downloadProgressIcon = new DownloadProgressIcon(currentAccount, context));
+             downloadsItem.setContentDescription(getString(R.string.DownloadsTabs));
+@@ -3805,6 +3826,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+             @Override
+             public void onItemClick(int id) {
++                if (id == 9001) {
++                    org.telegram.ui.hfx.GhostModeUi.toggle(DialogsActivity.this);
++                    return;
++                }
+                 if ((id == SearchViewPager.forwardItemId || id == SearchViewPager.gotoItemId || id == SearchViewPager.deleteItemId || id == SearchViewPager.speedItemId) && searchViewPager != null) {
+                     searchViewPager.onActionBarItemClick(id);
+                     return;
+@@ -7010,6 +7035,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
+     @Override
+     public void onResume() {
+         super.onResume();
++        org.telegram.messenger.hfx.GhostMode.addListener(hfxGhostListener);
++        hfxUpdateGhostItem();
+         listViewTick();
+         if (dialogStoriesCell != null) {
+             dialogStoriesCell.onResume();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/EmojiAnimationsOverlay.java b/TMessagesProj/src/main/java/org/telegram/ui/EmojiAnimationsOverlay.java
+index 47c0db1..9dc065c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/EmojiAnimationsOverlay.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/EmojiAnimationsOverlay.java
+@@ -907,6 +907,10 @@ public class EmojiAnimationsOverlay implements NotificationCenter.NotificationCe
+         }
+         interaction.interaction.data = jsonObject.toString();
+ 
++        if (org.telegram.messenger.hfx.GhostMode.blockTyping(currentAccount, dialogId)) {
++            clearSendingInfo();
++            return;
++        }
+         TLRPC.TL_messages_setTyping req = new TLRPC.TL_messages_setTyping();
+         if (threadMsgId != 0) {
+             req.top_msg_id = (int) threadMsgId;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+index 6c90195..dfde601 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -794,6 +794,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+             items.add(UItem.asShadow(null));
+         }
+ 
++        items.add(UItem.asHeader("HasFattohX"));
++        items.add(SettingCell.Factory.of(9001, 0xFF7A8699, 0xFF4E5868, R.drawable.msg_stories_stealth, "Sharpa rejimi", org.telegram.messenger.hfx.GhostMode.isEnabled(currentAccount) ? "Yoqilgan 👻" : "O'chirilgan"));
++        items.add(UItem.asShadow(null));
+         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
+         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
+         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
+@@ -907,6 +910,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+             return;
+         }
+         switch (item.id) {
++            case 9001:
++                presentSettingFragment(new org.telegram.ui.hfx.GhostModeActivity());
++                break;
+             case 1:
+                 presentSettingFragment(new UserInfoActivity());
+                 break;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Stories/StoriesController.java b/TMessagesProj/src/main/java/org/telegram/ui/Stories/StoriesController.java
+index 3e0b6b5..bdebc79 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Stories/StoriesController.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Stories/StoriesController.java
+@@ -1342,10 +1342,12 @@ public class StoriesController {
+             if (!profile) {
+                 storiesStorage.updateMaxReadId(dialogId, newReadId);
+             }
+-            TL_stories.TL_stories_readStories req = new TL_stories.TL_stories_readStories();
+-            req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+-            req.max_id = storyItem.id;
+-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
++            if (!org.telegram.messenger.hfx.GhostMode.blockStoryView(currentAccount, dialogId)) {
++                TL_stories.TL_stories_readStories req = new TL_stories.TL_stories_readStories();
++                req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
++                req.max_id = storyItem.id;
++                ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
++            }
+             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);
+             return true;
+         }
+@@ -3770,10 +3772,12 @@ public class StoriesController {
+             if (seenStories.contains(storyId)) return false;
+             seenStories.add(storyId);
+             saveCache();
+-            TL_stories.TL_stories_incrementStoryViews req = new TL_stories.TL_stories_incrementStoryViews();
+-            req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+-            req.id.add(storyId);
+-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});
++            if (!org.telegram.messenger.hfx.GhostMode.blockStoryView(currentAccount, dialogId)) {
++                TL_stories.TL_stories_incrementStoryViews req = new TL_stories.TL_stories_incrementStoryViews();
++                req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
++                req.id.add(storyId);
++                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});
++            }
+             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesReadUpdated);
+             return true;
+         }
