@@ -31,6 +31,13 @@ jobs:
           path: src
           fetch-depth: 1
 
+      - name: Fetch upstream submodules
+        working-directory: src
+        run: |
+          git submodule sync --recursive
+          git -c protocol.version=2 submodule update --init --recursive --depth 1 --jobs 8 \
+            || git submodule update --init --recursive --jobs 8
+
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/node_modules || true
@@ -48,6 +55,12 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
 
+      - name: ccache for native code
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: native-${{ steps.up.outputs.sha }}
+          max-size: 6G
+
       - name: Cache Gradle
         uses: actions/cache@v4
         with:
@@ -62,6 +75,7 @@ jobs:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           HFX_ABIS: arm64-v8a
+          HFX_CCACHE: '1'
         run: bash hfx/scripts/prepare.sh src
 
       - name: Build

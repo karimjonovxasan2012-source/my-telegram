@@ -52,6 +52,14 @@ ABI_LIST=$(echo "$ABIS" | sed -E 's/[^ ]+/"&"/g; s/ /, /g')
 sed -i -E "s/abiFilters \"armeabi-v7a\", \"arm64-v8a\", \"x86\", \"x86_64\"/abiFilters ${ABI_LIST}/" \
   "$SRC/TMessagesProj_App/build.gradle"
 
+if [[ "${HFX_CCACHE:-0}" == "1" ]]; then
+  echo "==> ccache launcher for native code"
+  for g in "$SRC/TMessagesProj/build.gradle" "$SRC/TMessagesProj_App/build.gradle"; do
+    sed -i "s/'-DANDROID_PLATFORM=android-23'/'-DANDROID_PLATFORM=android-23', '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'/" "$g"
+  done
+  grep -q "CMAKE_CXX_COMPILER_LAUNCHER=ccache" "$SRC/TMessagesProj/build.gradle" || { echo "ccache inject failed" >&2; exit 1; }
+fi
+
 echo "==> Gradle memory for CI"
 sed -i -E "s/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/" "$SRC/gradle.properties"
 
