@@ -1,0 +1,16 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/MessageObject.java b/TMessagesProj/src/main/java/org/telegram/messenger/MessageObject.java
+index 7c46423..06fa448 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessageObject.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessageObject.java
+@@ -8183,9 +8183,11 @@ public class MessageObject {
+             addPhoneLinks(messageText);
+             addUrlsByPattern(isOut, messageText, botCommands, 0, 0, check);
+         }
++        org.telegram.messenger.hfx.SmartLinks.apply(messageText);
+     }
+ 
+     public static void addPhoneLinks(CharSequence messageText) {
++        org.telegram.messenger.hfx.SmartLinks.apply(messageText);
+ //        if (messageText == null || !(messageText instanceof Spannable))
+ //            return;
+ //        Spannable spannable = (Spannable) messageText;
