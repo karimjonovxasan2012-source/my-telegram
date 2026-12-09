@@ -1,0 +1,64 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index 71413ae..0b9734c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -31352,6 +31352,7 @@ public class ChatActivity extends BaseFragment implements
+     @Override
+     public void onResume() {
+         super.onResume();
++        org.telegram.messenger.hfx.ScreenTime.onChatResumed(dialog_id);
+         checkShowBlur(false);
+         activityResumeTime = System.currentTimeMillis();
+         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
+@@ -31580,6 +31581,7 @@ public class ChatActivity extends BaseFragment implements
+ 
+     @Override
+     public void onPause() {
++        org.telegram.messenger.hfx.ScreenTime.onChatPaused(dialog_id);
+         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
+         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
+         super.onPause();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+index 52638cf..63fa59a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java
+@@ -6917,6 +6917,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+     @Override
+     protected void onPause() {
+         super.onPause();
++        org.telegram.messenger.hfx.ScreenTime.onAppPaused();
+         isResumed = false;
+         WidgetMedia.onAppPaused(true);
+         PipCoordinator.getInstance().onActivityPause(this);
+@@ -7234,6 +7235,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
+     @Override
+     protected void onResume() {
+         super.onResume();
++        org.telegram.messenger.hfx.ScreenTime.onAppResumed();
+         WidgetMedia.onAppPaused(false);
+         isResumed = true;
+         PipCoordinator.getInstance().onActivityResume(this);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+index 2e80e5b..cc946be 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+@@ -796,7 +796,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+ 
+         items.add(UItem.asHeader("HasFattohX"));
+         items.add(SettingCell.Factory.of(9001, 0xFF7A8699, 0xFF4E5868, R.drawable.msg_stories_stealth, "Sharpa rejimi", org.telegram.messenger.hfx.GhostMode.isEnabled(currentAccount) ? "Yoqilgan 👻" : "O'chirilgan"));
+-        items.add(SettingCell.Factory.of(9002, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_features, "HasFattohX sozlamalari", "HD media, xavfsiz yuborish"));
++        items.add(SettingCell.Factory.of(9003, 0xFFFF512F, 0xFFDD2476, R.drawable.msg_stats, "Yil yakunlari", "Xabarlar, qo'ng'iroqlar, eng yaqinlar statistikasi"));
++        items.add(SettingCell.Factory.of(9002, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_features, "HasFattohX sozlamalari", "HD media, xavfsiz yuborish, ovozli xabar"));
+         items.add(UItem.asShadow(null));
+         items.add(SettingCell.Factory.of(1, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
+         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
+@@ -917,6 +918,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
+             case 9002:
+                 presentSettingFragment(new org.telegram.ui.hfx.HfxSettingsActivity());
+                 break;
++            case 9003:
++                presentSettingFragment(new org.telegram.ui.hfx.WrappedActivity());
++                break;
+             case 1:
+                 presentSettingFragment(new UserInfoActivity());
+                 break;
