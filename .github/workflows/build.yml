@@ -1,0 +1,84 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Checkout HasFattohX
+        uses: actions/checkout@v4
+        with:
+          path: hfx
+
+      - name: Read upstream commit
+        id: up
+        run: echo "sha=$(tr -d '[:space:]' < hfx/UPSTREAM_COMMIT)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout Telegram upstream
+        uses: actions/checkout@v4
+        with:
+          repository: DrKLO/Telegram
+          ref: ${{ steps.up.outputs.sha }}
+          path: src
+          fetch-depth: 1
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/node_modules || true
+          df -h /
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK parts
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ steps.up.outputs.sha }}-${{ hashFiles('hfx/patches/**') }}
+          restore-keys: gradle-
+
+      - name: Prepare source
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          HFX_ABIS: arm64-v8a
+        run: bash hfx/scripts/prepare.sh src
+
+      - name: Build
+        working-directory: src
+        run: |
+          chmod +x gradlew
+          ./gradlew :TMessagesProj_App:assembleAfatRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          cp src/TMessagesProj_App/build/outputs/apk/afat/release/*.apk "out/HasFattohX-${GITHUB_RUN_NUMBER}-arm64.apk"
+          ls -la out
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HasFattohX-apk
+          path: out/*.apk
+          retention-days: 30
